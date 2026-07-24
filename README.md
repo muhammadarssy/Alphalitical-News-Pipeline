@@ -32,17 +32,50 @@ run it.
 - Ports 8080 free (Airflow webserver) and 5432 free (Postgres), or edit
   the port mappings in `docker-compose.yaml`
 
-## Run it
+## Install & run with Docker
+
+All dependencies (Airflow, Postgres, scraping libraries) are installed via
+the Docker image — no local Python/venv required on the host.
 
 ```bash
 cd news-pipeline
-docker compose up airflow-init      # one-off: migrates the metadata DB, creates the admin user
-docker compose up -d                # starts postgres, webserver, scheduler
+
+# 1. Env (Fernet key + UID for volume permissions on Linux/macOS)
+cp .env.example .env
+# Linux only — match the container user to your host UID (required for DAG mounts):
+# sed -i "s/^AIRFLOW_UID=.*/AIRFLOW_UID=$(id -u)/" .env
+
+# 2. Build the custom image (Airflow 2.9.3 + feedparser, bs4, lxml, …)
+docker compose build
+
+# 3. One-off init: migrate metadata DB, create admin user, fix volume ownership
+docker compose up airflow-init
+
+# 4. Start the stack (postgres, webserver, scheduler)
+docker compose up -d
 ```
 
-Open http://localhost:8080 (user: `admin` / password: `admin`), find
-the `news_pipeline` DAG, and either wait for the daily schedule or
-trigger it manually with the ▶ button.
+Shorthand (build + start, after init has already succeeded once):
+
+```bash
+docker compose up -d --build
+```
+
+Open http://localhost:8080 (user: `admin` / password: `admin`). Find
+the `news_pipeline` DAG, then wait for the daily schedule or trigger it
+manually with the ▶ button.
+
+### Useful commands
+
+```bash
+docker compose ps                 # service status
+docker compose logs -f airflow-scheduler
+docker compose down               # stop (Postgres volume kept)
+docker compose down -v            # stop and remove volumes (full reset)
+```
+
+> `airflow-init` is only required on the first run, or after
+> `docker compose down -v`. Later starts only need `docker compose up -d`.
 
 ## Verify the output
 
@@ -65,6 +98,10 @@ python -m scripts.load        # writes/updates data/news.db
 
 ## Notes
 
+- **Linux + missing DAGs:** set `AIRFLOW_UID=$(id -u)` in `.env`, then re-run
+  `docker compose up airflow-init` and `docker compose up -d`. Confirm the
+  mount with:
+  `docker compose exec airflow-scheduler ls -la /opt/airflow/dags`
 - `Dockerfile` builds a custom Airflow image on top of
   `apache/airflow:2.9.3-python3.11` with `feedparser`, `beautifulsoup4`,
   `lxml`, `requests`, and `python-dateutil` added.

@@ -48,6 +48,9 @@ services:
       - -c
       - |
         mkdir -p /opt/airflow/{logs,dags,plugins,data}
+        # On Linux, bind mounts keep host ownership. Align them to AIRFLOW_UID
+        # so the webserver/scheduler (non-root) can read DAGs and write logs.
+        chown -R "${AIRFLOW_UID}:0" /opt/airflow/{logs,dags,plugins,data}
         exec /entrypoint airflow version
     environment:
       <<: *airflow-common-env
@@ -56,6 +59,7 @@ services:
       _AIRFLOW_WWW_USER_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME:-admin}
       _AIRFLOW_WWW_USER_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD:-admin}
       _PIP_ADDITIONAL_REQUIREMENTS: ""
+      AIRFLOW_UID: ${AIRFLOW_UID:-50000}
     user: "0:0"
 
   airflow-webserver:
