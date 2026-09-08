@@ -1,6 +1,5 @@
 FROM apache/airflow:2.9.3-python3.11
 
-# System deps needed by lxml at build time
 USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -9,7 +8,15 @@ RUN apt-get update \
         libxslt1-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
-USER airflow
 
+USER airflow
 COPY requirements.txt /requirements.txt
-RUN pip install --no-cache-dir -r /requirements.txt
+RUN pip install --no-cache-dir -r /requirements.txt \
+    && playwright install chromium
+
+# Browser system libs (must run as root after playwright is installed)
+USER root
+RUN playwright install-deps chromium \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+USER airflow
